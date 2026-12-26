@@ -1,0 +1,216 @@
+{
+  "entities": {
+    "PublishedSite": {
+      "title": "PublishedSite",
+      "description": "Global live-published configuration and content snapshot read by all public visitors.",
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number",
+          "description": "Schema revision number"
+        },
+        "version": {
+          "type": "number",
+          "description": "Monotonically increasing published version number"
+        },
+        "versionLabel": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Short summary label for this published edition"
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when this version was published"
+        },
+        "publishedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the verified administrator who published"
+        },
+        "siteSettings": {
+          "type": "object",
+          "description": "Website identity, header, footer, WhatsApp contact, and theme tokens"
+        },
+        "mainBoxes": {
+          "type": "array",
+          "description": "Ordered collection of main number boxes (MOHIN, INDIA, AMERICA, ENGLAND and admin-managed boxes)"
+        },
+        "contentPages": {
+          "type": "array",
+          "description": "Navigation pages managed by the administrator"
+        },
+        "contentSections": {
+          "type": "array",
+          "description": "Unlimited customizable content sections rendered across pages"
+        }
+      },
+      "required": ["schemaVersion", "version", "publishedAt", "publishedBy", "siteSettings", "mainBoxes", "contentPages", "contentSections"]
+    },
+    "DraftSite": {
+      "title": "DraftSite",
+      "description": "Private working draft edited by the administrator before global publishing.",
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "type": "number",
+          "description": "Schema revision number"
+        },
+        "baseVersion": {
+          "type": "number",
+          "description": "Published version number this draft is based on"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last draft save"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the verified administrator"
+        },
+        "siteSettings": {
+          "type": "object",
+          "description": "Draft website identity, contact, and theme settings"
+        },
+        "mainBoxes": {
+          "type": "array",
+          "description": "Draft main boxes and all number sections/positions"
+        },
+        "contentPages": {
+          "type": "array",
+          "description": "Draft pages"
+        },
+        "contentSections": {
+          "type": "array",
+          "description": "Draft content sections"
+        }
+      },
+      "required": ["schemaVersion", "baseVersion", "updatedAt", "updatedBy", "siteSettings", "mainBoxes", "contentPages", "contentSections"]
+    },
+    "PublishedVersion": {
+      "title": "PublishedVersion",
+      "description": "Immutable historical snapshot allowing instant rollback/restore.",
+      "type": "object",
+      "properties": {
+        "version": {
+          "type": "number",
+          "description": "Sequential version number"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "Release note describing what changed"
+        },
+        "publishedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of publication"
+        },
+        "publishedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of verified administrator"
+        },
+        "snapshot": {
+          "type": "object",
+          "description": "Complete frozen PublishedSite snapshot payload"
+        }
+      },
+      "required": ["version", "note", "publishedAt", "publishedBy", "snapshot"]
+    },
+    "UploadedMedia": {
+      "title": "UploadedMedia",
+      "description": "Catalog of uploaded image assets referenced by content sections and identity settings.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Safe relative or HTTPS asset URL"
+        },
+        "filename": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "alt": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "mimeType": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "uploadedBy": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "url", "filename", "alt", "mimeType", "sizeBytes", "uploadedBy", "createdAt"]
+    },
+    "AdminProfile": {
+      "title": "AdminProfile",
+      "description": "Private administrator allowlist document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "admin"]
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "role", "displayName", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/published_site/{docId}": {
+      "schema": { "$ref": "#/entities/PublishedSite" },
+      "description": "Publicly readable live-published site configuration (single active doc 'current'). Admin write only."
+    },
+    "/draft_site/{docId}": {
+      "schema": { "$ref": "#/entities/DraftSite" },
+      "description": "Private working draft accessible strictly to verified administrators."
+    },
+    "/published_versions/{versionId}": {
+      "schema": { "$ref": "#/entities/PublishedVersion" },
+      "description": "Immutable publication history snapshots for one-tap restore. Admin only."
+    },
+    "/uploaded_media/{mediaId}": {
+      "schema": { "$ref": "#/entities/UploadedMedia" },
+      "description": "Media asset index. Public read for rendering image metadata; admin write only."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminProfile" },
+      "description": "Administrator RBAC membership records. Owner self-read and owner-admin management only."
+    }
+  }
+}

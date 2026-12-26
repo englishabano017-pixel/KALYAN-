@@ -1,0 +1,274 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core identity and path-hardening primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedOwner() {
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'mohinkhan59127@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedOwner()
+        || (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isSafeUrl(url) {
+      return url is string
+        && url.size() <= 512
+        && (
+          url.matches('^/[a-zA-Z0-9_\\-./%]+$')
+          || url.matches('^https://.*')
+          || url.matches('^http://.*')
+        );
+    }
+
+    // Entity validation blueprints
+    function isValidPublishedSite(data) {
+      return data.keys().hasAll([
+          'schemaVersion',
+          'version',
+          'publishedAt',
+          'publishedBy',
+          'siteSettings',
+          'mainBoxes',
+          'contentPages',
+          'contentSections'
+        ])
+        && data.keys().hasOnly([
+          'schemaVersion',
+          'version',
+          'versionLabel',
+          'publishedAt',
+          'publishedBy',
+          'siteSettings',
+          'mainBoxes',
+          'contentPages',
+          'contentSections',
+          'serverUpdatedAt'
+        ])
+        && data.schemaVersion is number
+        && data.version is number
+        && data.version >= 1
+        && (!('versionLabel' in data) || (data.versionLabel is string && data.versionLabel.size() <= 120))
+        && data.publishedAt is string
+        && data.publishedAt.size() <= 64
+        && data.publishedBy is string
+        && data.publishedBy == request.auth.uid
+        && data.siteSettings is map
+        && data.mainBoxes is list
+        && data.mainBoxes.size() >= 1
+        && data.mainBoxes.size() <= 24
+        && data.contentPages is list
+        && data.contentPages.size() >= 1
+        && data.contentPages.size() <= 30
+        && data.contentSections is list
+        && data.contentSections.size() <= 120;
+    }
+
+    function isValidDraftSite(data) {
+      return data.keys().hasAll([
+          'schemaVersion',
+          'baseVersion',
+          'updatedAt',
+          'updatedBy',
+          'siteSettings',
+          'mainBoxes',
+          'contentPages',
+          'contentSections'
+        ])
+        && data.keys().hasOnly([
+          'schemaVersion',
+          'baseVersion',
+          'updatedAt',
+          'updatedBy',
+          'siteSettings',
+          'mainBoxes',
+          'contentPages',
+          'contentSections',
+          'serverUpdatedAt'
+        ])
+        && data.schemaVersion is number
+        && data.baseVersion is number
+        && data.updatedAt is string
+        && data.updatedAt.size() <= 64
+        && data.updatedBy is string
+        && data.updatedBy == request.auth.uid
+        && data.siteSettings is map
+        && data.mainBoxes is list
+        && data.mainBoxes.size() >= 1
+        && data.mainBoxes.size() <= 24
+        && data.contentPages is list
+        && data.contentPages.size() >= 1
+        && data.contentPages.size() <= 30
+        && data.contentSections is list
+        && data.contentSections.size() <= 120;
+    }
+
+    function isValidPublishedVersion(data) {
+      return data.keys().hasAll(['version', 'note', 'publishedAt', 'publishedBy', 'snapshot'])
+        && data.keys().hasOnly(['version', 'note', 'publishedAt', 'publishedBy', 'snapshot', 'serverCreatedAt'])
+        && data.version is number
+        && data.version >= 1
+        && data.note is string
+        && data.note.size() >= 1
+        && data.note.size() <= 240
+        && data.publishedAt is string
+        && data.publishedAt.size() <= 64
+        && data.publishedBy is string
+        && data.publishedBy == request.auth.uid
+        && data.snapshot is map;
+    }
+
+    function isValidUploadedMedia(data) {
+      return data.keys().hasAll(['id', 'url', 'filename', 'alt', 'mimeType', 'sizeBytes', 'uploadedBy', 'createdAt'])
+        && data.keys().hasOnly(['id', 'url', 'filename', 'alt', 'mimeType', 'sizeBytes', 'uploadedBy', 'createdAt'])
+        && isValidId(data.id)
+        && isSafeUrl(data.url)
+        && data.filename is string
+        && data.filename.size() >= 1
+        && data.filename.size() <= 180
+        && data.alt is string
+        && data.alt.size() <= 240
+        && data.mimeType is string
+        && data.mimeType.size() <= 80
+        && data.sizeBytes is number
+        && data.sizeBytes > 0
+        && data.sizeBytes <= 5242880
+        && data.uploadedBy is string
+        && data.uploadedBy == request.auth.uid
+        && data.createdAt is string
+        && data.createdAt.size() <= 64;
+    }
+
+    function isValidAdminProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'role', 'displayName', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'role', 'displayName', 'createdAt'])
+        && isValidId(data.uid)
+        && data.uid == uid
+        && (data.role == 'owner' || data.role == 'admin')
+        && data.displayName is string
+        && data.displayName.size() <= 120
+        && data.createdAt is string
+        && data.createdAt.size() <= 64;
+    }
+
+    // 1. Publicly readable live-published site configuration (zero PII)
+    match /published_site/{docId} {
+      allow get: if isValidId(docId) && docId == 'current';
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(docId) && docId == 'current' && isValidPublishedSite(incoming());
+      allow update: if isAdmin()
+        && isValidId(docId)
+        && docId == 'current'
+        && isValidPublishedSite(incoming())
+        && incoming().version >= existing().version
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'schemaVersion',
+          'version',
+          'versionLabel',
+          'publishedAt',
+          'publishedBy',
+          'siteSettings',
+          'mainBoxes',
+          'contentPages',
+          'contentSections',
+          'serverUpdatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 2. Private working draft — verified admin only
+    match /draft_site/{docId} {
+      allow get: if isAdmin() && isValidId(docId) && docId == 'current';
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(docId) && docId == 'current' && isValidDraftSite(incoming());
+      allow update: if isAdmin()
+        && isValidId(docId)
+        && docId == 'current'
+        && isValidDraftSite(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'schemaVersion',
+          'baseVersion',
+          'updatedAt',
+          'updatedBy',
+          'siteSettings',
+          'mainBoxes',
+          'contentPages',
+          'contentSections',
+          'serverUpdatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(docId) && docId == 'current';
+    }
+
+    // 3. Immutable published version history — verified admin only
+    match /published_versions/{versionId} {
+      allow get: if isAdmin() && isValidId(versionId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(versionId) && isValidPublishedVersion(incoming());
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(versionId);
+    }
+
+    // 4. Uploaded media index — strictly admin-only management (public URLs live inside published_site/current)
+    match /uploaded_media/{mediaId} {
+      allow get: if isAdmin() && isValidId(mediaId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(mediaId) && isValidUploadedMedia(incoming()) && incoming().id == mediaId;
+      allow update: if isAdmin()
+        && isValidId(mediaId)
+        && isValidUploadedMedia(incoming())
+        && incoming().id == existing().id
+        && incoming().uploadedBy == existing().uploadedBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['alt', 'url', 'filename', 'mimeType', 'sizeBytes']);
+      allow delete: if isAdmin() && isValidId(mediaId);
+    }
+
+    // 5. Private administrator RBAC profiles — zero public read or self-promotion
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && isVerifiedUser() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isBootstrappedOwner() && isValidId(uid) && isValidAdminProfile(incoming(), uid);
+      allow update: if isBootstrappedOwner()
+        && isValidId(uid)
+        && isValidAdminProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName']);
+      allow delete: if isBootstrappedOwner() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    // 6. Startup connection probe path (read returns empty doc existence safely)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+  }
+}

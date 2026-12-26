@@ -1,0 +1,6 @@
+{
+  "name": "BIG BOSS",
+  "description": "Ultra-premium luxury showcase and live-published content platform with a private mobile-friendly administrator control system.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
